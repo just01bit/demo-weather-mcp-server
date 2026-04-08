@@ -1,0 +1,7 @@
+%dw 2.0
+
+type auto_543dbcf5_b3cb_46a8_baa5_8ed279177d6d_Input_Payload = {|
+  latitude: Number, 
+  longitude: Number
+|}
+

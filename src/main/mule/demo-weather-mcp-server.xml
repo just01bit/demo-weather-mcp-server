@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:api-gateway="http://www.mulesoft.org/schema/mule/api-gateway" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:mcp="http://www.mulesoft.org/schema/mule/mcp" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/mcp http://www.mulesoft.org/schema/mule/mcp/current/mule-mcp.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/api-gateway http://www.mulesoft.org/schema/mule/api-gateway/current/mule-api-gateway.xsd">
+	<http:listener-config name="HTTP_Listener_config" doc:name="HTTP Listener config" doc:id="8a8c2ec3-5a6d-469a-b30c-4ae8b2639390" >
+		<http:listener-connection host="0.0.0.0" port="8081" />
+	</http:listener-config>
+	<mcp:server-config name="Weather_MCP_Server" doc:name="MCP Server" doc:id="a3046db8-2168-4e85-a61a-d3737cce6aa7" serverName="weather-mcp-server" serverVersion="1.0.0" >
+		<mcp:streamable-http-server-connection listenerConfig="HTTP_Listener_config" responseContentType="JSON" />
+	</mcp:server-config>
+	<http:request-config name="HTTP_Request_configuration" doc:name="HTTP Request configuration" doc:id="e6f82b50-0629-45ee-95d6-64eb490f0d12" basePath="/v1" >
+		<http:request-connection protocol="HTTPS" host="api.open-meteo.com" />
+	</http:request-config>
+	<flow name="mcp-current-temperature-flow" doc:id="6e8ac7ad-4a91-44cc-ab38-6acd7a13a161" >
+		<mcp:tool-listener doc:name="Current Temperature - MCP Server - Tool Listener" doc:id="78f8894d-c723-4ad6-a0b7-72f66b21f385" config-ref="Weather_MCP_Server" name="get-current-temperature-by-coordinates">
+			<mcp:description ><![CDATA[Provides the current temperature at the given coordinates expressed as latitude and longitude]]></mcp:description>
+			<mcp:parameters-schema ><![CDATA[{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "latitude": {
+      "type": "number",
+      "description": "The latitude component of a location's coordinates"
+    },
+    "longitude": {
+      "type": "number",
+      "description": "The longitude component of a location's coordinates"
+    }
+  },
+  "required": ["latitude", "longitude"]	
+}]]></mcp:parameters-schema>
+			<mcp:responses >
+				<mcp:text-tool-response-content text="#['Current temperature at location is $(payload.current.temperature_2m)']" />
+			</mcp:responses>
+		</mcp:tool-listener>
+		<flow-ref doc:name="Flow Reference" doc:id="ff2cb809-c9b1-4d8d-b8a7-185896bd7a63" name="current-temperature-sub-flow"/>
+	</flow>
+	<flow name="mcp-weather-forecast-flow" doc:id="6c6f9424-0ada-4198-bf7c-5bcd5718d085" >
+		<mcp:tool-listener doc:name="Weather Forecast - MCP Server - Tool Listener" doc:id="0ac99c63-f854-4bc0-8feb-2bd1aab50754" config-ref="Weather_MCP_Server" name="get-weather-forecast-by-coordinates">
+			<mcp:description ><![CDATA[Provides the weather forecast at the given coordinates expressed as latitude and longitude]]></mcp:description>
+			<mcp:parameters-schema ><![CDATA[{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "latitude": {
+      "type": "number",
+      "description": "The latitude component of a location's coordinates"
+    },
+    "longitude": {
+      "type": "number",
+      "description": "The longitude component of a location's coordinates"
+    }
+  },
+  "required": ["latitude", "longitude"]	
+}]]></mcp:parameters-schema>
+			<mcp:responses >
+				<mcp:text-tool-response-content text="#['$(payload)']" />
+			</mcp:responses>
+		</mcp:tool-listener>
+		<flow-ref doc:name="Flow Reference" doc:id="798856c3-cffa-4bd1-b25c-c01f82f3022f" name="weather-forecast-sub-flow"/>
+	</flow>
+	<sub-flow name="current-temperature-sub-flow" doc:id="0fcc5e62-2111-4e34-ac63-038be28c0d12" >
+		<http:request method="GET" doc:name="Request - current temperature" doc:id="81c33cd4-f805-4f25-907e-f080f953c6c6" config-ref="HTTP_Request_configuration" path="/forecast">
+			<http:query-params><![CDATA[#[output application/java
+---
+{
+	latitude : payload.latitude,
+	longitude : payload.longitude,
+	current: 'temperature_2m'
+}]]]></http:query-params>
+		</http:request>
+	</sub-flow>
+	<sub-flow name="weather-forecast-sub-flow" doc:id="543dbcf5-b3cb-46a8-baa5-8ed279177d6d" >
+		<http:request method="GET" doc:name="Request - weather forecast" doc:id="0532fa61-533a-4d5a-95af-1f88fc7b5604" config-ref="HTTP_Request_configuration" path="/forecast">
+			<http:query-params ><![CDATA[#[output application/java
+---
+{
+	latitude : payload.latitude,
+	longitude : payload.longitude,
+	daily: 'rain_sum,temperature_2m_max,temperature_2m_min'
+}]]]></http:query-params>
+		</http:request>
+		<ee:transform doc:name="Transform Message" doc:id="03cc288d-765f-473e-aa51-6d4ea128cfc7" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output text/plain
+var d = payload.daily
+---
+(d.time map ((t, idx) ->
+    "Weather forecast for " ++ t ++ " is:\n" ++
+    "- temperature max: " ++ (d.temperature_2m_max[idx] as String {format: "0.0"}) ++ " min: " ++ (d.temperature_2m_min[idx] as String {format: "0.0"}) ++ "\n" ++
+    "- rain sum: " ++ (d.rain_sum[idx] as String {format: "0.00"}) ++ "mm"
+)) joinBy "\n"
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</sub-flow>
+	<flow name="api-get-current-temperature" doc:id="1f0c102b-bd36-4938-95ab-0d5aaa02a398">
+		<http:listener doc:name="Listener" doc:id="c9088c8a-178b-4596-acfa-d168b79b1a27" config-ref="HTTP_Listener_config" path="/currentTemperature" />
+		<flow-ref doc:name="Flow Reference" doc:id="da2c7313-9d63-40bf-8d85-811b5ca83eb1" name="current-temperature-sub-flow" />
+	</flow>
+	<flow name="api-get-weather-forecast" doc:id="c1d32a4f-536a-47cf-973d-a59594a81a8d" >
+		<http:listener doc:name="Listener" doc:id="f4c17a87-67e7-4a2f-9c89-5953dc5f1ee4" config-ref="HTTP_Listener_config" path="/weatherForecast"/>
+		<flow-ref doc:name="Flow Reference" doc:id="dd104bea-4ddc-453e-b40b-c011577891c9" name="weather-forecast-sub-flow"/>
+	</flow>
+</mule>
